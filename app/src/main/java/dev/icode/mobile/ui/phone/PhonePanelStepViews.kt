@@ -60,7 +60,9 @@ import dev.icode.mobile.domain.LineChanges
 import dev.icode.mobile.domain.WorkspaceRuntimePath
 import dev.icode.mobile.domain.phone.FloatingPanelRoute
 import dev.icode.mobile.domain.phone.PanelMenuTarget
+import dev.icode.mobile.domain.phone.StepWords
 import dev.icode.mobile.domain.statusLabel
+import dev.icode.mobile.ui.AssistantDiffRows
 import dev.icode.mobile.ui.copyText
 import java.io.File
 
@@ -113,7 +115,7 @@ internal fun InlineStepDetailView(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val title = AssistantToolName.canonical(step.call.known)?.title ?: humanizePhoneText(step.call.known)
+    val title = AssistantToolName.canonical(step.call.known)?.title ?: StepWords.plain(step.call.known)
     val workspace = state.workspace
     val relFile = step.call.file?.takeIf { it != "." }
     val fileLocation = if (workspace != null && relFile != null) File(workspace, relFile).path else null
@@ -131,7 +133,7 @@ internal fun InlineStepDetailView(
                 modifier = Modifier.fillMaxWidth().heightIn(max = maxListHeight).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(humanizePhoneText(step.call.summary), style = floatingText(15f * scale, lineHeightRatio = 1.45f))
+                Text(StepWords.plain(step.call.summary), style = floatingText(15f * scale, lineHeightRatio = 1.45f))
 
                 step.call.command?.takeIf { it.isNotBlank() }?.let { command ->
                     DetailSectionCard("COMMAND", actionLabel = "Copy", onAction = { copyText(context, "Command", command, "Command copied", actions.dispatch) }) {
@@ -148,6 +150,10 @@ internal fun InlineStepDetailView(
                             if (gitChange != null) DetailPillChip(Icons.Outlined.Difference, "Show Changes") { actions.openDiffInICode(gitChange) }
                         }
                     }
+                }
+
+                step.diff?.let { diff ->
+                    DetailSectionCard("DIFF") { AssistantDiffRows(diff, step.call.file) }
                 }
 
                 if (liveSessionId != null) {
@@ -209,7 +215,7 @@ private fun FloatingStepRailRow(step: AssistantEntry.Step, before: Boolean, afte
         }
         Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = humanizePhoneText(step.call.summary),
+                text = StepWords.plain(step.call.summary),
                 style = if (mono) IcodeType.MonoSmall.copy(color = IcodeColors.TextPrimary) else floatingText(14.5f),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

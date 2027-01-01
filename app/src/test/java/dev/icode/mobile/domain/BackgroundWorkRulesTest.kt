@@ -1,6 +1,8 @@
 package dev.icode.mobile.domain
 
 import dev.icode.mobile.data.workspace.ICodeStateHolder
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalModelDownloadState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -106,7 +108,7 @@ class BackgroundWorkRulesTest {
 
     @Test fun `a place survives the notification that carries it`() {
         listOf(
-            BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools,
+            BackgroundPlace.Task(7), BackgroundPlace.Clone, BackgroundPlace.Sync, BackgroundPlace.Runtime, BackgroundPlace.RuntimeTools, BackgroundPlace.Voice, BackgroundPlace.VoiceService,
             BackgroundPlace.Downloads, BackgroundPlace.Assistant, BackgroundPlace.Processes, BackgroundPlace.AssistantProviders,
             BackgroundPlace.AssistantSettings, BackgroundPlace.PhoneControl, BackgroundPlace.Gpg, BackgroundPlace.Editor, BackgroundPlace.DiffView,
         ).forEach {
@@ -132,6 +134,20 @@ class BackgroundWorkRulesTest {
         val asking = working.copy(assistant = working.assistant.copy(approval = AssistantApproval(call, "npm test")))
         assertEquals("Run `npm test`?", BackgroundWorkRules.of(asking).single().question)
         assertTrue(BackgroundWorkRules.of(empty.copy(assistant = AssistantState())).isEmpty())
+    }
+
+    @Test fun `the phone stays awake for work that ends by itself, not for a server nor a question`() {
+        val turn = empty.copy(assistant = AssistantState(turn = AssistantTurn("/w/app", "app", "s1", "Run `git clone`")))
+        assertTrue(BackgroundWorkRules.of(turn).single().keepsAwake)
+        assertTrue(BackgroundWorkRules.of(empty.copy(tasks = listOf(task(1)))).single().keepsAwake)
+
+        val call = AssistantCall("c1", "run_command", "{}", "Run `npm test`", AssistantToolKind.Command)
+        val asking = turn.copy(assistant = turn.assistant.copy(approval = AssistantApproval(call, "npm test")))
+        assertFalse("it waits for the user, all night if need be", BackgroundWorkRules.of(asking).single().keepsAwake)
+
+        val server = ManagedProcess("p1", "/w/app", "vite", "vite", "/workspace/app", 1L, ManagedProcessState.Running)
+        assertFalse(BackgroundWorkRules.of(empty.copy(processes = listOf(server))).single().keepsAwake)
+        assertTrue("the answer that uses it still does", BackgroundWorkRules.of(turn.copy(processes = listOf(server))).any { it.keepsAwake })
     }
 
     @Test fun `running processes are one item that keeps them, with no progress, whose Stop All stops them all`() {
@@ -192,6 +208,18 @@ class BackgroundWorkRulesTest {
         assertEquals("Installing SDK Platform 36", item.detail)
         assertNull(item.counts)
         assertEquals(BackgroundPlace.RuntimeTools, item.place)
+    }
+
+    @Test fun `a voice model on its way is carried with its share, and one that failed is not`() {
+        val voice = empty.voice
+        fun of(download: LocalModelDownloadState) =
+            BackgroundWorkRules.of(empty.copy(voice = voice.copy(localModels = voice.localModels.copy(downloads = listOf(download)))))
+        val item = of(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, 0.25f, "Downloading TinyASR…", totalMb = 40)).single()
+        assertEquals("Downloading TinyASR 25%", item.heading)
+        assertEquals("10 of 40 MB", item.detail)
+        assertEquals(LocalModelIntent.CancelDownload(LocalModelCatalog.ENGLISH_STT), item.cancel)
+        assertEquals(BackgroundPlace.Voice, item.place)
+        assertTrue(of(LocalModelDownloadState(LocalModelCatalog.ENGLISH_STT, error = "No connection")).isEmpty())
     }
 
     @Test fun `in-app update download is carried as cancellable background work pointing to Downloads`() {

@@ -53,13 +53,13 @@ internal class PhoneActTool(
      */
     override fun places(arguments: JSONObject): List<AssistantElsewhere> = runCatching {
         val steps = steps(arguments)
-        val leaves = steps.indexOfFirst { it.optString("act").trim().equals("open", ignoreCase = true) }
+        fun JSONObject.does(act: String) = optString("act").trim().equals(act, ignoreCase = true)
+        val leaves = steps.indexOfFirst { it.does("open") }
         val here = if (leaves < 0) steps else steps.take(leaves)
-        val inFront = here.filterNot { it.optString("act").trim().equals("wait", ignoreCase = true) }.mapNotNull { step ->
+        val inFront = here.filterNot { it.does("wait") }.mapNotNull { step ->
             (PhoneSummaries.app(PhoneActSteps.oldName(step), step, phone.latest)?.second ?: phone.appInFront)?.let(::app)
         }
-        val opened = steps.filter { it.optString("act").trim().equals("open", ignoreCase = true) }
-            .mapNotNull { runCatching { PhoneOpening.place(PhoneOpening.request(it, phone), phone) }.getOrNull() }
+        val opened = steps.filter { it.does("open") }.mapNotNull { runCatching { PhoneOpening.place(PhoneOpening.request(it, phone), phone) }.getOrNull() }
         (inFront + opened).distinct()
     }.getOrDefault(emptyList())
 

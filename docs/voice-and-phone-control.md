@@ -10,6 +10,13 @@ All real cloud-provider checks, real-device checks, and phone-control safety che
 
 ## Voice capabilities
 
+<p>
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/own-voice.webp" alt="The Voice page" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/sheet-who-listens/default.webp" alt="Who listens" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/sheet-who-speaks/default.webp" alt="Who speaks" width="200">
+  <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice/try-it/heard.webp" alt="Try it" width="200">
+</p>
+
 Listening and speaking are separate capabilities. One provider is selected for speech recognition and another can be selected for text-to-speech (TTS). Both selections default to Android. The provider list, encrypted key store, configuration owner, and assistant management tools are shared, but recognition and TTS use different engine interfaces.
 
 | Provider | Listening implementation | Speaking implementation | Real provider/device status | Acceptance note |
@@ -17,7 +24,7 @@ Listening and speaking are separate capabilities. One provider is selected for s
 | Android | **Done** | **Done** | **Needs Verification** | Check supported Android versions, installed recognizers, TTS engines, languages, and OEMs. |
 | AssemblyAI | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
 | OpenAI | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
-| OpenAI-compatible server | **Done** | **Done** | **Needs Verification** | Check each chosen compatible server. |
+| Your own server (OpenAI-compatible) | **Done** | **Done** | **Needs Verification** | Check each chosen compatible server. |
 | Deepgram | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
 | Google Cloud | **Done** | **Done** | **Needs Verification** | Check a real account and device. |
 | Azure AI Speech | **Not Started** | **Done** | **Needs Verification** | Listening has no adapter; check speaking with a real account and device. |
@@ -25,7 +32,21 @@ Listening and speaking are separate capabilities. One provider is selected for s
 
 Azure and ElevenLabs cannot currently be selected for listening. Their implemented capability is speaking only.
 
-Provider failures do not silently fall back to another provider. iCode reports the selected provider's failure and leaves the other selection unchanged.
+**One language.** What the user speaks and is read to is one setting for all of voice (`VoiceState.language`), and no provider has its own. Nothing chosen means the phone's language. Whoever listens or speaks is told it (Deepgram would otherwise hear English), the first start and Voice settings set the same one, and the assistant's tool changes it for everyone at once. Up to 1.5.1 each provider had its own; the first start after the update keeps the one of who listens, else of who speaks (`SpeechProviderStore.oneLanguage`).
+
+**One page.** Settings › Assistant › Voice asks what the first start asked, with the same rows and sheets (`ui/setup/VoiceRowParts.kt`, `VoiceSheets.kt`, `VoicesSheet.kt`, `LanguageSheet.kt`): the language, who listens, who speaks, and, where there is something to choose, the voice and its speed. A choice counts at once and downloads nothing; the row then shows the size and **Download**. How a row stands (ready, to get, coming, failed, its account needs the user, not in this language) and what a choice does is one rule, `VoiceRows`; the voices and their names are `SpeakerVoices` and `VoiceNames`. This phone is one provider; the several that 1.5.1 allowed become one at the first start after the update (`SpeechProviderStore.oneHere`).
+
+**A cloud service's page** (`VoiceServiceScreen`) holds only its account: the key or the address, the region or servers, the models, and its name. It is reached from the sheets of who listens and who speaks, and **Add and Use** adds it and lets it do what the user came for. What is chosen there counts at once; only what is typed waits for **Save**. A refused key is said at its field. What the page says and allows is worked out in `ServiceAccount`, without a screen. When the service that listened is removed, this phone listens again where its recognizer is here, else Android (`VoiceState.listenerWithout`). A typed key stays in the page's memory and is never saved with its state.
+
+<img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/new/default.webp" width="200" alt="A new cloud service: one field, and where the voice will go"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/default.webp" width="200" alt="The service once it is added"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/key/refused.webp" width="200" alt="A refused key, said at its field"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/settings/assistant/voice-service/own-server.webp" width="200" alt="The user's own server">
+
+**When voice fails** where it is used, one rule (`domain/voice/VoiceTrouble.kt`) says what is wrong in a few words and gives the one button that helps (`ui/VoiceHelp.kt`): **Fix** for an account that is wrong opens that service's page, Fix for a listener that cannot do it here opens Voice, **Open** brings iCode to the screen where Android asks for that before it gives the microphone, and **Again** is there for what passes by itself. It is the same in the chat (a bar on the message field), in the floating panel, and in live voice: small, as a page and in the panel. Fix ends a live conversation first. The bar goes once the trouble is put right, or when the user types. That no word came is only said, and a notice about an answer that was not read aloud opens Voice.
+
+<img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/chat/voice-fails/key-refused.webp" width="200" alt="In the chat: the key was refused, and Fix"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/floating-panel/voice-fails/key-refused.webp" width="200" alt="The same in the floating panel"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/live-voice/fails/key-refused.webp" width="200" alt="The same in live voice"> <img src="https://raw.githubusercontent.com/itzmejanak/iCodeScreens/main/dark/tools/assistant/chat/voice-fails/no-connection.webp" width="200" alt="No connection, and Again">
+
+**Try it**, at the foot of the Voice page, shows what was heard and says it back. It asks for the microphone where that is missing, and waits while live voice is on. Until a chosen recognizer is downloaded, Android listens there, and the bar says so; the microphone in the chat asks first instead, so nobody's voice goes to Android unasked.
+
+**Who stands in.** Provider failures do not silently fall back to another provider: iCode reports the failure, and leaves the other selection unchanged. Only this phone's own gives way (`VoiceState.serving`): to Android's recognizer for a language no recognizer here knows, and to the phone's voice until the chosen one is downloaded. The rows say both. A failure is kept with its kind (`SpeechTrouble`), so that a row knows whether the user can mend it.
 
 ## Speech recognition
 
@@ -72,7 +93,21 @@ While speech is playing, `VoiceFocus` requests transient audio focus with duckin
 
 `DualStageBargeIn` decides only whether to listen, and `SpokenOver` what the words mean. A tap while the voice speaks silences it and listens; a tap while it only thinks cancels. A phone call or unplugged headphones quiet the voice and never stop the work.
 
-**A video or music ends nothing.** When another app starts to play during the conversation, iCode goes on listening and the video goes on playing (`OtherSound`). The phone's echo canceller takes what the phone plays out of what the microphone hears, so what is left is the user. From the user's first recognized word to the last, and while the assistant answers, iCode asks for the sound with ducking, and Android lowers the video for that long. How well a phone's canceller does this differs between phones and is **Needs Verification**; a debug build logs how loud speech and the rest were in each offline hearing, never the words.
+**A question that waits is listened to.** `Asked` is the one question that waits, whoever puts it: the assistant's approval, pause or questions, an MCP server's, or a coding agent's own. The bubble shows it, the voice reads it, and a tap or a word answers it. Once it has been read, live voice listens for its answer as in the user's own turn, for as long as it waits.
+
+| What is said to a question | What happens |
+|---|---|
+| "Yes", "okay", "हाँ" and their like (`SpokenAnswer`) | The same as the coloured button |
+| "No", "नहीं" and their like | The same as No; the assistant goes on without it |
+| Any words, to the model's own question | They are the answer |
+| Something else | The work stops, and the words are sent at once |
+| Nothing, a noise, or the question itself heard back | It goes on waiting |
+
+Only a tap allows what is asked each time (such as removing an app), what Android asks next, and what a server asks. A question of another chat is shown, and no word answers it. Spoken answers are in English and Hindi so far.
+
+**A video or music ends nothing.** A video that plays as live voice opens, or begins during it, goes on, and iCode goes on listening (`OtherSound`). It is as loud as before while nobody talks. From the user's first sound until their words are sent, and while the assistant talks, iCode holds the sound with ducking, and Android makes the video very quiet.
+
+**Two microphones.** `FullDuplexAudioSession` keeps the phone's call microphone open. Its echo canceller takes out what the phone itself plays, so it alone tells whether the user speaks (`UserVoice`, `LocalHearing`): on `Infinix X6881` it counted next to no speech in more than 30 hearings of about 7 s over a video at full volume. But it cut up what was said over that video, so that next to nothing above 1 kHz was left and no word was recognized. So while live voice waits for the user and another app plays, the plain microphone is open beside it, and the words are read from that one. Alone, the plain microphone takes a voice in the video for the user, even with the video lowered. A phone that gives only one microphone goes on with the call's. Both at once, the user's own voice over a video, and other phones are **Needs Verification**. A debug build logs how loud speech and the rest were on both in each offline hearing, never the words.
 
 During a phone call the microphone is muted, since what is said there is not for the assistant, and opens again when the call is over (Android 12 and newer). A tap on the microphone opens it earlier.
 
@@ -178,7 +213,7 @@ The assistant instructions reserve passwords, payments, CAPTCHAs, permission dia
 
 Shizuku is optional. When installed, running, and allowed by the user, iCode binds a non-daemon Shizuku UserService with shell identity. It can:
 
-- help enable iCode's own accessibility service, including the restricted-settings step where supported;
+- help enable iCode's own accessibility service, including the restricted-settings step where supported, and recover it after Android marks it as crashed by briefly removing and re-adding it in Android's enabled-services list;
 - inject a restricted set of internal `input` commands for taps, swipes, text, and keys when accessibility fails; and
 - take a `screencap` screenshot when the accessibility screenshot path fails.
 
@@ -197,7 +232,7 @@ The floating assistant — the bubble, the pear, and its panel — is always the
 
 Its place and the words typed are saved, and go along when it changes hands. iCode's screen says which page is open (`PearGround`): the bubble is away on the set-up pages and on the assistant's page, which draws the pear itself (`ChatPear`): large over an empty chat, and otherwise small, on the message field, where it rises with the keyboard. It shows what the bubble would, and how a turn ended. It listens to the chat's microphone, as the bubble does to its own. A tap (`PearTap`) stops reading aloud, or leads to the step asked about or running, to the chat it is about, or to the newest message. While live voice is on, its own pear stands there instead. With Floating Assistant off, only the empty chat has it.
 
-Live voice has the same pear (`LivePear`), in a light that has the colour of the phase and grows with the sound. Over apps and iCode's pages the bubble itself goes to the middle, over iCode's bars, and grows (`LiveVoiceArcDome`): beside it Mute and End, over it what is said. A tap interrupts, or opens the chat. After End it goes back to its edge. In the chat live voice opens as a whole page (`LiveVoiceStage`), where the words have room for three lines before they move the pear, and a low screen makes it smaller. When it listened and no word came, the pear is confused and says so. The screen also says what stands on that page (`PearRoom`): the bubble stands on its foot bar or the keyboard, beside the Explorer's rail, and gives way to the tool dock and a list's +. Under an open sheet it rests at the edge when idle and takes no touch. What the panel asks Android for it asks through an activity of its own, in iCode too; iCode's screen answers only what its own pages ask.
+Live voice has the same pear (`LivePear`), in a light that has the colour of the phase and grows with the sound. Over apps and iCode's pages the bubble itself goes to the middle, over iCode's bars, and grows (`LiveVoiceArcDome`), with Mute and End beside it. It stays so from the first word to the last, also while the assistant works on the phone. Over it stands one bubble with one thing to read (`liveWords`): the user's words while they say them, the step being done, the answer while it is read, or the question that waits, with its buttons (`AskedBubble`). While nobody talks the pear is calm (`LiveVoicePhase.Awaiting`), and it listens, its hand to its ear, only while the user speaks. What the pear shows by itself is not written. A tap interrupts, or opens the chat; while a question waits it opens the chat. When a turn ends nothing opens by itself, since the answer was said. After End it goes back to its edge. Made small on the chat page, it has over it only what the chat does not: the words being spoken, that nothing was caught, an error. In the chat live voice opens as a whole page (`LiveVoiceStage`), where the words have room for three lines before they move the pear, and a low screen makes it smaller; a question stands there in place of the words. When it listened and no word came, the pear is confused and says so. The screen also says what stands on that page (`PearRoom`): the bubble stands on its foot bar or the keyboard, beside the Explorer's rail, and gives way to the tool dock and a list's +. Under an open sheet it rests at the edge when idle and takes no touch. What the panel asks Android for it asks through an activity of its own, in iCode too; iCode's screen answers only what its own pages ask.
 
 None of its windows use Android notification bubbles or `TYPE_APPLICATION_OVERLAY`, and iCode does not request the general “draw over other apps” permission for them.
 
@@ -205,7 +240,7 @@ What the bubble shows, and in which order, is in [The assistant's pear](design-a
 
 The floating panel (owner's design, 2026-12-03) is a card at the bottom, above the keyboard and the navigation bar. Its header opens the chats sheet, the model sheet, a new chat, and the chat in iCode. Under it is the chat iCode shows, drawn by the chat page's own view: replies, steps, the cards of what the turn waits on, and failures with Try Again. Answers stay in the panel, read aloud as Spoken replies says. The field has Talk at its start and, at its end, Stop while a turn works, Stop reading while an answer is read aloud, Send, or the microphone, with the keyboard while it listens and + for files. While it listens, a line of light runs over the field and the words heard so far show in it. Over a new chat it offers “What's on this screen?” and the two latest chats; nothing is read or sent to show them. While phone control is off, the first of them says so and turns it on, and This screen under + is grey, says Off, and asks for it. Turned on in one tap, the panel opens again in the service's hands with the words typed. Talk listens again after each answer is read, until it is tapped off, the panel closes, or nothing is heard. A touch outside the panel, Back, or its handle pulled down closes it, and nothing heard is sent then; the handle pulled up gives the chat more of the screen. Its sheets are iCode's own: the chats sheet without Share, since Android's share sheet is the app's to show, and Manage Providers opens iCode's providers page. + opens the attach sheet with a Screen tile, a picture of the screen under the panel, which gives way for it; photos, files and the camera are picked by the phone's own pickers through `PhonePickActivity`, an activity with no view of its own in a task of its own.
 
-A turn that acts on the phone works hands-off. Before its first act, the panel gives way and listening stops; the glow, the acting bubble, and the turn's step at the bottom show while it works, the step taking no touch. An approval, a pause or the model's questions show on their own card at the bottom, the app in sight above it. Opening the panel meanwhile lets the user look: the turn's next act waits until they close it, and the glow dims as it does for a question. When the turn ends, the user sees the app with a Done note — the reply's first line and Chat, for five seconds — or the panel with the answer. The assistant chooses with `phone_done` (`app` or `answer`); without it, a reply on one line of at most 120 characters leaves the app, and a longer one opens the panel. A turn that failed opens the panel; one the user stopped shows nothing more.
+A turn that acts on the phone works hands-off. Before its first act, the panel gives way and listening stops; the glow, the acting bubble, and the turn's step at the bottom show while it works, the step taking no touch. A question shows in the same small bubble as in live voice, over the pear; what the user has to do themselves is one line at the top. "Allow once" for an app is in the chat. While a question waits nothing glows. Opening the panel meanwhile lets the user look: the turn's next act waits until they close it. When the turn ends, the user sees the app with a Done note — the reply's first line and Chat, for five seconds — or the panel with the answer. The assistant chooses with `phone_done` (`app` or `answer`); without it, a reply on one line of at most 120 characters leaves the app, and a longer one opens the panel. A turn that failed opens the panel; one the user stopped shows nothing more.
 
 The phone-control notification offers Show assistant while the bubble is put away and Turn off. Active assistant work has its own notification with work status, stop controls, and questions. These are separate notifications.
 
@@ -235,7 +270,7 @@ Android permission boundaries remain user-controlled:
 - Android may require Allow restricted settings for an APK installed from a file; and
 - phone storage access follows Android's storage permission path.
 
-Phone reads are read tools and do not ask per read after phone control is enabled. An action is assigned to the app place it affects. Under **Ask first** and **Auto in workspace**, acting in an unopened app place asks the user. “Allow in app” remembers that app for the current chat. Under **Full access**, ordinary phone actions run without per-call approval.
+Phone reads are read tools and do not ask per read after phone control is enabled. An action is assigned to the app place it affects. Under **Ask first** and **Auto in workspace**, opening an app or acting in it asks the user. “Allow in app” remembers that app for the current chat. Under **Full access**, ordinary phone actions run without per-call approval.
 
 Do not assume the assistant asks before every phone action. Approval mode and per-chat grants can intentionally authorize broader access. OS permission screens are still Android-controlled, and iCode's model instructions direct the assistant to hand permission dialogs to the user.
 

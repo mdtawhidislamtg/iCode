@@ -2,6 +2,8 @@
 
 iCode currently uses a phone-first interface. One app page or workspace tool is dominant at a time, and global sheets and floating controls sit above that surface. This page documents the current product; future wider-screen layouts remain in the canonical roadmap.
 
+The drawings are in two folders: `design/v2` has the new look, drawn with the design kit: the first start, which is built, and what is built next. `design/v1` has the pages from before it. A page that is drawn anew keeps its name, so the two stand side by side. What every new page follows, and why, is in [`design/v2/Rules.md`](../design/v2/Rules.md). The pear, the brand and the icons both use are beside them, in `design/`.
+
 ## Status at a glance
 
 | Area | Status | Scope |
@@ -171,7 +173,7 @@ The assistant has one face, a blue pear, wherever it is. iCode's mark means the 
 | In the floating panel beside a reply and in its menu, and on the Done note | The face without arms and sign, which small ones cannot show | `designsystem/pear/Pear.kt` |
 | Bars, dock, Settings, the commit-message button | One color, on the grid of the icons beside it | `IcodeIcons.Assistant` |
 
-There are never two of them for one assistant on a page, and never none: the chat page and live voice draw it themselves, and the floating one is away meanwhile.
+There are never two of them for one assistant on a page, and never none: the chat page and live voice draw it themselves, and the floating one is away meanwhile. So it is for every page, bar and sheet with a `Pear` in it: the drawing itself reports it (`IcodeFloors.faceShown`), no page has to.
 
 ### What it shows
 
@@ -180,7 +182,7 @@ There are never two of them for one assistant on a page, and never none: the cha
 1. **Pressed:** a finger is on it.
 2. **Surprised, Confused:** for a moment, when the user pressed Stop or cut in, or when it listened and no word came. Noise startles nobody.
 3. **Asking:** a question waits.
-4. What goes on: **Connecting, Listening, Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again; without internet the words say so), **Thinking, Muted**, and **Error** of live voice.
+4. What goes on: **Connecting, Listening** (in live voice only while the user speaks; until then it is Idle), **Speaking** (sound is really playing), **Acting** on the phone, with the Android key it presses, **Working** (a command runs, whatever an agent calls its tool), **Sleepy** (waits to try again; without internet the words say so), **Thinking, Muted**, and **Error** of live voice.
 5. What just happened: **Done**, **Celebrating** after five minutes or more, **Error**, **Sad** without internet, **Hello**, **Excited** once when it was just set up, **Happy** in an empty chat. A turn the user stopped says nothing more.
 6. How it rests: **Tucked** at a side, **Low** at the bottom, or **Idle**.
 
@@ -188,7 +190,7 @@ Each state goes by a fact the app knows. What a coding agent does not report is 
 
 ### Changing it
 
-`design/bubble/build.py` is the only source of the drawing. It writes `assets/pear/pear.json` for the app, the pictures in `design/bubble/`, and the live parts of the design page, [Pear Assistant](../design/purposed/Pear%20Assistant.html). Change it there, run `python3 design/bubble/build.py`, and never edit what it writes: the UI check fails when a file does not follow. `PearFileTest` holds the app to the file, `IcodeIconsTest` the small icon to the drawing.
+`design/bubble/build.py` is the only source of the drawing. It writes `assets/pear/pear.json` for the app, the pictures in `design/bubble/`, and the live parts of the design page, [Pear Assistant](../design/v1/Pear%20Assistant.html). Change it there, run `python3 design/bubble/build.py`, and never edit what it writes: the UI check fails when a file does not follow. `PearFileTest` holds the app to the file, `IcodeIconsTest` the small icon to the drawing.
 
 - The body stays blue. Leaf, signs and laptop take the user's accent through `Oklch.vivid`, which keeps a strong color strong. What is drawn on a sign is black or white, by the same rule as text on the accent.
 - AndroidSVG makes the pictures once for each accent, off the main thread. After that only positions change: movement and light draw, and compose or lay out nothing.

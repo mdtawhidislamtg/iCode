@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/itzmejanak/iCode/releases">Download</a> ·
+  <a href="https://github.com/itzmejanak/iCodeScreens">Screens</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="docs/roadmap.md">Roadmap</a> ·
   <a href="https://icodze.vercel.app">Website</a> ·
@@ -39,7 +40,7 @@ iCode is local-first: workspace editing, local Git operations, search, and termi
 - **Android development:** optional runtime tools can install the JDK, Android SDK, NDK, CMake, and Ninja needed to build projects. Build and Run uses a project's Gradle wrapper and hands APK installation to Android's package installer.
 - **Git:** status, diffs, staging, commits, branches, history, conflicts, fetch, pull, push, SSH and HTTPS authentication, and GPG commit signing.
 - **Assistant:** a bring-your-own-provider coding assistant with workspace tools, approval modes, local chat history, attachments, MCP servers, and terminal and language-service integration.
-- **Optional phone and voice features:** phone control uses Android accessibility and, when authorized, Shizuku. Speech recognition and synthesis can use Android services or a configured provider.
+- **Phone control and voice features:** phone control uses Android accessibility and, when authorized, Shizuku. Speech recognition and synthesis can run offline on the phone, or use Android services or a configured provider.
 - **Interface:** dark, light, and AMOLED themes, theme variants, selectable accents, workspace tool navigation, and background-work notifications.
 
 Capabilities in the current source tree may not yet be in the latest public APK, and some device/provider combinations still need acceptance testing. Check the [changelog](CHANGELOG.md), [documentation status](docs/README.md), and [roadmap](docs/roadmap.md) before relying on a capability for production work.
@@ -72,9 +73,10 @@ Stable, beta, preview, staging, and debug builds use separate application IDs an
 See [Build and release](docs/build-and-release.md#prerequisites) for the complete prerequisite, variant, signing, CI, and release contract. For a local debug build, install these host prerequisites:
 
 - JDK 17
-- Android SDK Platform 36 and Build Tools `36.0.0`
+- Android SDK Platform 37.1 and Build Tools `36.0.0`
 - Android NDK `27.0.12077973`
 - CMake `3.22.1`
+- Rust with the Android target: `rustup target add aarch64-linux-android` (speech recognition, `third_party/tinyasr`)
 - the `patch` command
 - Git with recursively initialized submodules
 

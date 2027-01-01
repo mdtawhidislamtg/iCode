@@ -30,7 +30,7 @@ enum class SpeechProviderKind(
 
     /** On-device speech recognition and voices: sherpa-onnx, with Silero VAD and Smart Turn (#80). */
     Local(
-        "On-device", live = true, needsKey = false, asksAddress = false,
+        "On this phone", live = true, needsKey = false, asksAddress = false,
         models = emptyList(), host = null,
         speaking = SpeakingKind(
             host = null,
@@ -67,13 +67,14 @@ enum class SpeechProviderKind(
             voices = Voices.Fixed(SpeakingKind.OPENAI_VOICES),
             models = listOf("gpt-realtime-2.1-mini", "gpt-realtime-2.1"),
             speeds = SpeakingKind.SPEEDS,
-            note = "A chat model reads aloud, and may now and then change a word.",
+            // A chat model reads aloud.
+            note = "Speaks, and may change a word",
         ),
     ),
 
     /** A server that speaks OpenAI's `/audio/transcriptions` and `/audio/speech`: on this phone, or one the user names. */
     OpenAICompatible(
-        "OpenAI-compatible", live = false, needsKey = false, asksAddress = true, models = emptyList(), host = null,
+        "Your own server", live = false, needsKey = false, asksAddress = true, models = emptyList(), host = null,
         speaking = SpeakingKind(host = null, voices = Voices.Typed("alloy"), speeds = SpeakingKind.SPEEDS),
     ),
 
@@ -127,17 +128,16 @@ enum class SpeechProviderKind(
 }
 
 /**
- * A provider as the user set it up; its key is never here, only whether one is set. [model] and
- * [language] null: the kind's default model, and the language the phone speaks.
+ * A provider as the user set it up; its key is never here, only whether one is set. The language is no
+ * provider's: it is one for all of voice ([VoiceState.language]).
  */
 data class SpeechProvider(
     val id: String,
     val kind: SpeechProviderKind,
     val name: String,
     val address: String? = null,
+    /** The model that listens; null: its kind's default. */
     val model: String? = null,
-    /** A BCP-47 tag (`en-US`). */
-    val language: String? = null,
     val hasKey: Boolean = false,
     /** The assistant's OpenAI provider whose key this one uses, by its ID (OpenAI only): linked, never copied. */
     val keyFrom: String? = null,
@@ -150,7 +150,7 @@ data class SpeechProvider(
     /** Where its servers are, as its kind's [Regions] name them; null: its kind's default. */
     val region: String? = null,
 ) {
-    /** The model a hearing asks for; null on this phone, where it goes by the language ([LocalModelCatalog.sttFor]). */
+    /** The model a hearing asks for; null on this phone, where it goes by the language ([LocalModelCatalog.hearingFor]). */
     val modelUsed: String? get() = model?.takeIf { it.isNotBlank() } ?: kind.models.firstOrNull()
 
     /** The model a speech session asks for; null on this phone, where it goes by what is downloaded ([LocalModelCatalog.voiceFor]). */
@@ -162,7 +162,6 @@ data class SpeechProvider(
         name = name.trim(),
         address = address.typed(),
         model = model.typed(),
-        language = language.typed(),
         voice = voice.typed(),
         voiceModel = voiceModel.typed(),
         speed = speed?.takeIf { it != 1f },
@@ -202,4 +201,14 @@ enum class SpeechFailure {
     NothingHeard,
     /** Anything else: the provider's own words follow. */
     Failed,
+    ;
+
+    /** The provider's account needs the user, whichever way it served. */
+    val ofAccount: Boolean get() = this == NoKey || this == KeyRefused || this == NoCredit
+}
+
+/** What went wrong with a provider when it last served [way], in [words] that say what to do. */
+data class SpeechTrouble(val failure: SpeechFailure, val words: String, val way: SpeechWay) {
+    /** It stands for [way] too. */
+    fun concerns(way: SpeechWay): Boolean = failure.ofAccount || this.way == way
 }

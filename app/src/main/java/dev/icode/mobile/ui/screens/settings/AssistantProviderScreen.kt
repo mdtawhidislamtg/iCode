@@ -14,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,13 +22,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.icode.mobile.designsystem.Chevron
 import dev.icode.mobile.designsystem.DangerButton
 import dev.icode.mobile.designsystem.IcodeColors
 import dev.icode.mobile.designsystem.IcodeConfirmSheet
+import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeLoadingLine
 import dev.icode.mobile.designsystem.IcodePageColumn
 import dev.icode.mobile.designsystem.IcodeSection
-import dev.icode.mobile.designsystem.IcodeListRow
 import dev.icode.mobile.designsystem.IcodeSheetOverlay
 import dev.icode.mobile.designsystem.IcodeSizes
 import dev.icode.mobile.designsystem.IcodeSpacing
@@ -52,6 +52,8 @@ import dev.icode.mobile.ui.AiIcon
 import dev.icode.mobile.ui.AiIconBadge
 import dev.icode.mobile.ui.LocalICodeGateway
 import dev.icode.mobile.ui.LocalICodeSnapshot
+import dev.icode.mobile.ui.setup.ProviderSheet
+import dev.icode.mobile.ui.setup.description
 
 /**
  * One provider: its kind (chosen when it is added), its name, its server's address
@@ -64,10 +66,9 @@ fun AssistantProviderScreen(actions: NavigationActions) {
     val gateway = LocalICodeGateway.current
     val state = LocalICodeSnapshot.current.assistant
     // Opened again after the process was gone, the page is for a provider being added.
-    LaunchedEffect(Unit) { if (state.editing == null) gateway.dispatch(ICodeIntent.EditAssistantProvider("")) }
-    val id = state.editing.orEmpty()
+    val id = state.editing
     val saved = state.settings.providers.firstOrNull { it.id == id }
-    var kind by rememberSaveable(id) { mutableStateOf(saved?.kind ?: state.adding ?: AssistantProviderKind.entries.first()) }
+    val kind by rememberSaveable(id, state.adding) { mutableStateOf(saved?.kind ?: state.adding ?: AssistantProviderKind.entries.first()) }
     var name by rememberSaveable(id) { mutableStateOf(saved?.name.orEmpty()) }
     var baseUrl by rememberSaveable(id, kind) { mutableStateOf(saved?.baseUrl ?: kind.defaultBaseUrl.orEmpty()) }
     var models by rememberSaveable(id, kind, stateSaver = SPECS_SAVER) { mutableStateOf(saved?.models?.map { it.spec }.orEmpty()) }
@@ -93,7 +94,7 @@ fun AssistantProviderScreen(actions: NavigationActions) {
     fun knownOf(model: String) = catalogue.firstOrNull { it.id == model }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().behindSheet(adding || options != null || kinds)) {
+        Column(Modifier.fillMaxSize().behindSheet(adding || options != null)) {
             IcodeTopBar(saved?.name ?: "Add Provider", subtitle = saved?.kind?.label, onBack = { if (changed) leaving = true else actions.back() })
             IcodePageColumn(Modifier.weight(1f)) {
                 if (saved == null) {
@@ -183,14 +184,6 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                 }
             }
         }
-        if (kinds) {
-            IcodeSheetOverlay(onClose = { kinds = false }) {
-                ProviderKindSheet(selected = kind, modifier = Modifier.align(Alignment.BottomCenter), onClose = { kinds = false }) {
-                    kind = it
-                    kinds = false
-                }
-            }
-        }
         if (adding || options != null) {
             val close = {
                 adding = false
@@ -229,6 +222,13 @@ fun AssistantProviderScreen(actions: NavigationActions) {
                     )
                 }
             }
+        }
+    }
+    if (kinds) {
+        ProviderSheet(kind, onClose = { kinds = false }) {
+            // The form of that kind, with nothing in it of the last one's server.
+            if (it != kind) gateway.dispatch(ICodeIntent.EditAssistantProvider("", it))
+            kinds = false
         }
     }
     if (leaving) {

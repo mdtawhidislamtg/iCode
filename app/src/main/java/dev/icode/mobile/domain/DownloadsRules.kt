@@ -1,7 +1,12 @@
 package dev.icode.mobile.domain
 
+import dev.icode.mobile.domain.setup.SetupTools
+import dev.icode.mobile.domain.setup.SetupWords
+import dev.icode.mobile.domain.voice.LocalModelCatalog
+import dev.icode.mobile.domain.voice.LocalModelDownloadState
+
 /** Category of an entry shown on iCode's unified Downloads page. */
-enum class DownloadKind { Runtime, Tools, CodingAgent, AppUpdate, Git, Transfer }
+enum class DownloadKind { Runtime, Tools, CodingAgent, Voice, AppUpdate, Git, Transfer }
 
 /** Lifecycle status of an entry on the Downloads page. */
 enum class DownloadStatus { Active, Ready, Failed }
@@ -31,11 +36,19 @@ data class DownloadEntry(
 )
 
 object DownloadsRules {
+    const val RUNTIME = "runtime"
+    const val TOOLS = "runtime-tools"
+
+    fun voiceId(modelId: String): String = "voice:$modelId"
+
+    fun agentId(kind: CodingAgentKind): String = "coding-agent:${kind.id}"
+
     /** Every active, ready-to-install, or failed download/install currently tracked in [snapshot]. */
     fun of(snapshot: ICodeSnapshot): List<DownloadEntry> = buildList {
         runtimeEntry(snapshot)?.let(::add)
-        runtimeToolsEntry(snapshot.runtimeTools.work)?.let(::add)
+        runtimeToolsEntry(SetupTools.work(snapshot))?.let(::add)
         codingAgentEntries(snapshot.codingAgents).forEach(::add)
+        snapshot.voice.localModels.downloads.mapNotNull(::voiceEntry).forEach(::add)
         appUpdateEntry(snapshot.web.update)?.let(::add)
         gitEntry(snapshot)?.let(::add)
         snapshot.tasks.filterNot { it.quiet }.forEach { add(taskEntry(it)) }
@@ -52,7 +65,7 @@ object DownloadsRules {
         }
         return when (val rt = snapshot.runtime) {
             is RuntimeState.Downloading -> DownloadEntry(
-                id = "runtime",
+                id = RUNTIME,
                 kind = DownloadKind.Runtime,
                 status = DownloadStatus.Active,
                 title = "$actionWord Linux Runtime",
@@ -60,11 +73,11 @@ object DownloadsRules {
                 fraction = rt.fraction,
                 readout = rt.fraction?.let(::percentOf) ?: "…",
                 openPlace = BackgroundPlace.Runtime,
-                terminalLog = listOf("$ icode-runtime install", rt.label, rt.transferred),
+                terminalLog = runtimeLog(rt),
                 terminalSubtitle = "Ubuntu 24.04 · ARM64",
             )
             is RuntimeState.Installing -> DownloadEntry(
-                id = "runtime",
+                id = RUNTIME,
                 kind = DownloadKind.Runtime,
                 status = DownloadStatus.Active,
                 title = "$actionWord Linux Runtime",
@@ -72,11 +85,11 @@ object DownloadsRules {
                 fraction = rt.fraction,
                 readout = rt.fraction?.let(::percentOf) ?: rt.step.name,
                 openPlace = BackgroundPlace.Runtime,
-                terminalLog = listOfNotNull("$ icode-runtime install", rt.label, rt.counts?.let { "$it files" }),
+                terminalLog = runtimeLog(rt),
                 terminalSubtitle = "Ubuntu 24.04 · ARM64",
             )
             is RuntimeState.Failed -> DownloadEntry(
-                id = "runtime",
+                id = RUNTIME,
                 kind = DownloadKind.Runtime,
                 status = DownloadStatus.Failed,
                 title = "Linux Runtime failed",
@@ -84,12 +97,32 @@ object DownloadsRules {
                 fraction = 1f,
                 readout = "Failed",
                 actionLabel = if (rt.recoverable) "Retry" else null,
-                actionIntent = if (rt.recoverable) retryRuntimeIntent(snapshot.runtimeInstallReason) else null,
+                actionIntent = if (rt.recoverable) snapshot.runtimeInstallReason.intent else null,
                 openPlace = BackgroundPlace.Runtime,
-                terminalLog = listOf("$ icode-runtime install", "Error: ${rt.reason}"),
+                terminalLog = runtimeLog(rt),
                 terminalSubtitle = "Ubuntu 24.04 · Failed",
             )
             else -> null
+        }
+    }
+
+    /** What installing Linux says, step by step, for the terminal sheet. */
+    fun runtimeLog(runtime: RuntimeState): List<String> = buildList {
+        add("$ icode-runtime install --base ubuntu-24.04-arm64")
+        when (runtime) {
+            is RuntimeState.Downloading -> {
+                add(runtime.label)
+                add("Transferred: ${runtime.transferred}")
+            }
+            is RuntimeState.Installing -> {
+                add("✓ archive SHA-256 verified")
+                add(runtime.label)
+                runtime.counts?.let { add("Progress: $it files") }
+            }
+            is RuntimeState.Failed -> add("Error: ${runtime.reason}")
+            is RuntimeState.Ready -> add("✓ ${runtime.release}")
+            is RuntimeState.NotInstalled -> add(runtime.reason)
+            RuntimeState.Unknown -> add("Checking runtime state…")
         }
     }
 
@@ -99,7 +132,7 @@ object DownloadsRules {
         val detail = failure ?: listOfNotNull(work.step, work.item).joinToString(" · ").ifEmpty { "Working…" }
         val pct = work.overallFraction?.let(::percentOf) ?: work.counts ?: "…"
         return DownloadEntry(
-            id = "runtime-tools",
+            id = TOOLS,
             kind = DownloadKind.Tools,
             status = if (failure != null) DownloadStatus.Failed else DownloadStatus.Active,
             title = if (failure != null) "${work.activeTool?.name ?: "Runtime tools"} failed" else work.headline,
@@ -125,9 +158,9 @@ object DownloadsRules {
                 "uninstall", "remove" -> "Removing"
                 else -> "Installing"
             }
-            val detail = job.phase.ifBlank { job.logLines.lastOrNull().orEmpty() }.ifBlank { "Working…" }
+            val detail = SetupWords.job(job)
             DownloadEntry(
-                id = "coding-agent:${status.kind.id}",
+                id = agentId(status.kind),
                 kind = DownloadKind.CodingAgent,
                 status = if (failed) DownloadStatus.Failed else DownloadStatus.Active,
                 title = if (failed) "${status.kind.displayName} ${job.kind} failed" else "$verb ${status.kind.displayName}",
@@ -145,10 +178,30 @@ object DownloadsRules {
                     null
                 },
                 openPlace = BackgroundPlace.CodingAgents,
-                terminalLog = job.logLines.ifEmpty { listOf(detail) },
+                terminalLog = job.logLines.ifEmpty { listOf(job.phase.ifBlank { detail }) },
                 terminalSubtitle = "${status.kind.displayName} · Agent Installer",
             )
         }
+
+    private fun voiceEntry(download: LocalModelDownloadState): DownloadEntry? {
+        val spec = LocalModelCatalog.byId(download.modelId) ?: return null
+        val failure = download.error
+        return DownloadEntry(
+            id = voiceId(spec.id),
+            kind = DownloadKind.Voice,
+            status = if (failure != null) DownloadStatus.Failed else DownloadStatus.Active,
+            title = if (failure != null) "${spec.name} failed" else "Downloading ${spec.name}",
+            subtitle = failure ?: download.words,
+            fraction = if (failure != null) 1f else download.progress,
+            readout = if (failure != null) "Failed" else download.progress?.let(::percentOf) ?: "…",
+            cancelIntent = LocalModelIntent.CancelDownload(spec.id),
+            actionLabel = if (failure != null) "Retry" else null,
+            actionIntent = if (failure != null) LocalModelIntent.Download(spec.id) else null,
+            openPlace = BackgroundPlace.Voice,
+            terminalLog = LocalModelCatalog.partsOf(spec).map { "${it.name} · ${ByteSize.fromMegabytes(it.sizeMb)}" } + (failure?.let { "Error: $it" } ?: download.words),
+            terminalSubtitle = "Voice · On this phone",
+        )
+    }
 
     private fun appUpdateEntry(update: UpdateCheck): DownloadEntry? = when (update) {
         is UpdateCheck.Downloading -> DownloadEntry(
@@ -237,11 +290,5 @@ object DownloadsRules {
             actionIntent = if (failure != null) ICodeIntent.DismissTask(task.id) else null,
             openPlace = BackgroundPlace.Task(task.id),
         )
-    }
-
-    private fun retryRuntimeIntent(reason: RuntimeInstallReason): ICodeIntent = when (reason) {
-        RuntimeInstallReason.Initial -> ICodeIntent.InstallRuntime
-        RuntimeInstallReason.Repair -> ICodeIntent.RepairRuntime
-        RuntimeInstallReason.Reset -> ICodeIntent.ResetRuntime
     }
 }

@@ -23,6 +23,7 @@ A clean maintainer checkout needs all of the following:
 | Android Build Tools | Build Tools 36.0.0 are required by release signing and packaging commands. |
 | Android NDK | `27.0.12077973`. |
 | CMake | `3.22.1`. The project pins this version in both Gradle and CMake. |
+| Rust | Any stable toolchain with `rustup target add aarch64-linux-android`. CMake builds `third_party/tinyasr` with it, offline: the library has no dependencies. |
 | Host `patch` utility | `app/src/main/cpp/CMakeLists.txt` uses `find_program(... patch REQUIRED)` to apply repository patches to build-tree copies of PRoot and libandroid-shmem. |
 | Recursive submodules | `third_party/proot` and `third_party/libandroid-shmem` are Git submodules. CMake also requires the tracked `third_party/talloc` source. Use recursive checkout so nested upstream requirements are not omitted. |
 | Network | A fresh checkout needs Git network access for submodules, `services.gradle.org` for the wrapper, Google/Maven Central/Gradle Plugin Portal for plugins, Google/Maven Central for dependencies, and filtered JitPack access for Termux. The repository has no committed offline Maven repository. |
@@ -66,7 +67,7 @@ The application configuration currently declares:
 - `ndkVersion = 27.0.12077973`;
 - CMake `3.22.1`;
 - one packaged ABI, `arm64-v8a`;
-- `versionName = 1.4.1` in the current source.
+- `versionName = 1.5.1` in the current source.
 
 Release tags are validated against `versionName` at workflow runtime, so use the pattern in [Release tags](#release-tags) rather than copying the current number into scripts.
 
@@ -213,16 +214,26 @@ The job:
 1. checks out recursive submodules;
 2. selects Temurin JDK 17;
 3. configures Gradle caching;
-4. installs NDK `27.0.12077973` and Android Platform 36 with sdkmanager;
-5. runs `./gradlew testDebugUnitTest testReleaseUnitTest --stacktrace`;
-6. runs `./gradlew :app:assembleDebug --stacktrace`;
-7. uploads matching debug APKs as the Actions artifact `app-debug` for seven days.
+4. installs NDK `27.0.12077973` and Android Platform 37.1 with sdkmanager, and Rust's Android target;
+5. runs `./tools/check-ui-consistency.sh` and `./tools/check-backend-consistency.sh`;
+6. runs `./gradlew testDebugUnitTest testReleaseUnitTest --stacktrace`;
+7. runs `./gradlew :app:assembleDebug --stacktrace`;
+8. uploads matching debug APKs as the Actions artifact `app-debug` for seven days.
 
-CI does **not** run lint, either consistency guard, connected-device tests, staging/preview/beta/release assembly, or an all-variant test matrix. It also does not explicitly install CMake 3.22.1; the build relies on the hosted runner or Android tooling to provide the project-pinned version.
+CI does **not** run lint, connected-device tests, staging/preview/beta/release assembly, or an all-variant test matrix. It also does not explicitly install CMake 3.22.1; the build relies on the hosted runner or Android tooling to provide the project-pinned version.
+
+## Merging a pull request
+
+1. Read the whole change first, above all `.github/`, Gradle files, scripts and `third_party/`. GitHub holds a first-time contributor's workflows until a maintainer starts them.
+2. Try it on a phone when it changes what a user sees or does. Ask for fixes in the pull request (`gh pr comment <number>`).
+3. Add its **Release note** to `CHANGELOG.md` under `Unreleased`, with the number and the contributor's name: `(#104, thanks to name)`.
+4. Merge with a merge commit, so the contributor's own commit and name stay (`gh pr merge <number> --merge`).
+
+Never authorize the Vercel bot on this repository: iCode is not deployed there.
 
 ## Current CodeQL scope
 
-`.github/workflows/codeql.yml` runs on pull requests targeting `main`, pushes to `main`, and Mondays at 03:00 UTC. It checks out recursive submodules, selects Temurin 17, configures Gradle, and installs the same NDK and Platform 36 packages.
+`.github/workflows/codeql.yml` runs on pull requests targeting `main`, pushes to `main`, and Mondays at 03:00 UTC. It checks out recursive submodules, selects Temurin 17, configures Gradle, and installs the same NDK and Platform 37.1 packages.
 
 CodeQL initializes only `java-kotlin` in manual build mode and observes:
 

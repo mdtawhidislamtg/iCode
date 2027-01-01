@@ -33,7 +33,7 @@ PRoot and its loader ship as extracted native libraries under Android's executab
 `app/src/main/assets/runtime/manifest.json` is the bundled source of install and Runtime Tool pins. Schema 1 carries:
 
 - the required guest architecture;
-- rootfs identity, source URL, SHA-256, minimum free bytes, and archive-entry count;
+- rootfs identity, source URL, SHA-256, download size where listed, minimum free bytes, and archive-entry count;
 - the PRoot version shown by runtime inspection;
 - pinned archives downloaded by tool-specific setup code, each with a digest and optional byte count;
 - expected download sizes for packages fetched by another installer, such as sdkmanager.
@@ -46,7 +46,7 @@ Checksums belong in the manifest rather than prose. A download that does not mat
 
 ## Installation, Repair, and Reset
 
-All three flows use one state-driven installer and report readiness only after an actual command runs inside the guest.
+Opening the Linux page starts none of them: while Linux is missing, or a repair was interrupted, the page says so with the download's size and waits for its button. All three flows use one state-driven installer and report readiness only after an actual command runs inside the guest.
 
 ### Common install sequence
 
@@ -81,7 +81,7 @@ There is one guest root, one `/root`, and one workspaces tree for every runtime 
 - Every workspace therefore appears as `/workspace/<workspace-name>` to terminals, Source Control, search, language servers, assistant commands, Runtime Tools, and managed processes.
 - A context may start in one workspace, but the mount does not hide the others.
 
-Shared phone storage is optional and is not needed to install Ubuntu. iCode declares All Files Access for features that operate on phone storage and requests it only when such a feature needs it. When `/storage/emulated/0` exists, PRoot binds it at that Android path and iCode creates `/sdcard` as a symlink if the user has not already placed something there. Android's permission determines whether the app can use the bound path. Once permission is granted, an already-running terminal can access it because Android enforces access dynamically rather than at terminal creation.
+Shared phone storage is optional and is not needed to install Ubuntu. iCode declares All Files Access for features that operate on phone storage and requests it only when such a feature needs it. A coding agent counts too: iCode asks before it approves a call into phone storage, and an agent with Full access, which asks for nothing, gets iCode's `list_files`, which asks the same way. When `/storage/emulated/0` exists, PRoot binds it at that Android path and iCode creates `/sdcard` as a symlink if the user has not already placed something there. Android's permission determines whether the app can use the bound path. Once permission is granted, an already-running terminal can access it because Android enforces access dynamically rather than at terminal creation.
 
 Workspaces remain app-private even when shared-storage access is granted. Shared storage also does not provide the same link, executable-bit, case, or package-manager behavior as the app-private workspace filesystem.
 
@@ -98,6 +98,10 @@ Android provides no `/etc/resolv.conf` to guest Linux binaries, and hardcoding p
 - iCode runs a loopback-only UDP + TCP DNS stub proxy (`GuestDnsProxy`, `127.0.0.1:<port>`) backed by Android's `DnsResolver.rawQuery` (with per-query direct forwarding to `LinkProperties.dnsServers` as a fallback).
 - PRoot patch `0004` reads `PROOT_DNS_STUB_PORT` from PRoot's own host environment and redirects only `127.0.0.53:53` (and `::ffff:127.0.0.53:53`) to `127.0.0.1:<port>`, restoring the source address on replies so glibc and other strict resolvers accept them.
 - `GuestResolver` tracks Android's active network via `ConnectivityManager` and atomically maintains `/etc/resolv.conf` (pointing to `127.0.0.53`, or falling back to sanitized live `LinkProperties.dnsServers` if the proxy cannot bind) only while the file opens with `# Managed by iCode:`. Removing that header lets the user manage `/etc/resolv.conf` manually without interference.
+
+### Guest certificates
+
+The base system trusts nobody until `ca-certificates` comes with Git or another tool, and a program reads the certificates once, when it first needs them. `GuestCertificates` therefore writes the phone's own into `/etc/ssl/certs/ca-certificates.crt` when the runtime is built and at every iCode start, only while there is no such file. When the package comes it puts Ubuntu's in their place.
 
 The guest base environment is:
 
@@ -236,7 +240,7 @@ The terminal uses a real PTY with ANSI/VT emulation and the configured login she
 
 Starting a terminal ensures `RuntimeForegroundService` is running. The service observes process-wide terminal sessions and background work such as runtime installation, Runtime Tools, Git transfers, and long operations. It posts a foreground notification while either set is nonempty and stops itself when both become empty.
 
-Each running terminal can have a notification row with Exit and an optional partial wake-lock toggle. A foreground service improves Android process priority and provides visible control. It does not guarantee CPU progress with the screen off or defeat every manufacturer freezer. A wake lock is user-controlled because it costs battery, and even it cannot guarantee progress on every device.
+Each running terminal can have a notification row with Exit and an optional partial wake-lock toggle. A foreground service improves Android process priority and provides visible control. It does not keep the CPU running with the screen off or defeat every manufacturer freezer. So the service holds a partial wake lock while work that ends by itself runs: the assistant's or a coding agent's turn, an install, a download, a Git transfer, a file task (`BackgroundItem.keepsAwake`). It lets go while that work waits for an answer, and it holds none for a managed process such as a server. For a terminal the wake lock is user-controlled, because a session can stay open for days and it costs battery. Even a wake lock cannot guarantee progress on every device.
 
 The service returns `START_NOT_STICKY`. Android must not recreate a service that no longer has its in-memory sessions or processes.
 
